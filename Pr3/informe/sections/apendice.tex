@@ -1,0 +1,682 @@
+\section{Apéndice}\label{sec:apendice}
+
+Este apéndice recoge las partes significativas del código del cuaderno, ordenadas por bloque: las funciones
+auxiliares, la construcción de los circuitos de cada ejercicio y las comprobaciones que contrastan la simulación
+con la teoría. Se han omitido las instrucciones de dibujo, de guardado de figuras y de impresión de tablas
+(\texttt{draw}, \texttt{plot\_histogram}, \texttt{savefig}, \texttt{mostrar}, \texttt{tabla}). El cuaderno
+completo reproduce todas las figuras y tablas de la memoria. Los listados de Qiskit siguen la convención
+\textit{little-endian}, y los de PennyLane, la contraria (véase la sección «\nameref{sec:entorno_convenciones}»).
+
+\lstset{
+    language=Python,
+    basicstyle=\ttfamily\footnotesize,
+    keywordstyle=\bfseries,
+    commentstyle=\itshape,
+    numbers=left,
+    numberstyle=\tiny,
+    numbersep=6pt,
+    xleftmargin=1.6em,
+    frame=single,
+    framesep=3pt,
+    breaklines=true,
+    breakindent=1.5em,
+    postbreak=\mbox{$\hookrightarrow$\space},
+    showstringspaces=false,
+    tabsize=4,
+    captionpos=b,
+    aboveskip=1.2ex,
+    belowskip=1.2ex,
+    literate=
+        {á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1 {ñ}{{\~n}}1
+        {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1 {Ú}{{\'U}}1 {Ñ}{{\~N}}1
+        {¿}{{?`}}1 {¡}{{!`}}1 {·}{{$\cdot$}}1 {θ}{{$\theta$}}1 {π}{{$\pi$}}1
+        {ω}{{$\omega$}}1 {⟩}{{$\rangle$}}1 {≡}{{$\equiv$}}1 {⊗}{{$\otimes$}}1 {—}{{---}}1,
+}
+\renewcommand{\lstlistingname}{Código}
+
+%--------------------------------------------------------------------
+\subsection{Configuración común}
+
+Parámetros globales y funciones auxiliares usadas en todos los bloques. La semilla se fija en el simulador
+(\texttt{seed\_simulator}), tanto en el constructor como en cada ejecución, porque es la que controla el
+muestreo de Aer.
+
+\begin{lstlisting}[caption={Importaciones principales, semilla, número de disparos, simulador y funciones auxiliares.},label={lst:config}]
+import math
+from fractions import Fraction
+import numpy as np
+import pennylane as qml
+from pennylane import numpy as np
+from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister, transpile
+from qiskit.circuit.library import QFTGate, UnitaryGate
+from qiskit.quantum_info import Statevector, Operator, Pauli, partial_trace
+from qiskit_aer import AerSimulator
+from qiskit_ibm_runtime.fake_provider import FakeManilaV2, FakeLimaV2, FakeBelemV2
+
+seed = 98
+shots = 4096
+sim = AerSimulator(method='matrix_product_state', seed_simulator=seed,
+                   max_parallel_threads=1)
+
+def preparar_entero(qc, registro, valor):
+    """Carga un entero en un registro little-endian inicialmente en cero."""
+    registro = list(registro)
+    if not 0 <= valor < 2**len(registro):
+        raise ValueError('El entero no cabe en el registro.')
+    for j, qubit in enumerate(registro):
+        if (valor >> j) & 1:
+            qc.x(qubit)
+
+def medir_registro(qc, qubits, n_shots=shots, simulador=sim):
+    """Mide una copia del circuito, sin modificar el circuito unitario."""
+    medido = QuantumCircuit(qc.num_qubits, len(qubits))
+    medido.compose(qc, inplace=True)
+    medido.measure(qubits, range(len(qubits)))
+    compilado = transpile(medido, simulador, optimization_level=1,
+                         seed_transpiler=seed)
+    return simulador.run(compilado, shots=n_shots,
+                         seed_simulator=seed).result().get_counts()
+
+def resumen_resultado(counts, n_bits):
+    cadena = max(counts, key=counts.get)
+    return cadena.zfill(n_bits), int(cadena, 2), counts[cadena] / sum(counts.values())
+
+def valor_qubits(cadena, qubits):
+    """Entero formado por los qubits indicados (el primero es el de menor peso)
+    a partir de una cadena de Qiskit en la que el bit de la derecha es el clbit 0."""
+    return sum(int(cadena[-1 - q]) << j for j, q in enumerate(qubits))
+\end{lstlisting}
+
+%--------------------------------------------------------------------
+\subsection{Bloque 1: definición de la QFT}
+
+Se aplica \texttt{QFTGate} a los 16 estados de la base y se compara cada salida con la definición analítica.
+Después se calcula el vector de Bloch de cada qubit con su matriz de densidad reducida.
+
+\begin{lstlisting}[caption={Ejercicio 1.1: QFT de los 16 estados de la base y comprobación de los ángulos de cada qubit.},label={lst:b1_11}]
+n = 4
+N = 2**n
+qft4 = QFTGate(n)
+
+estados_qft = {}
+y = np.arange(N)
+for x in range(N):
+    entrada = Statevector.from_int(x, N)
+    salida = entrada.evolve(qft4)
+    teoria = np.exp(2j * np.pi * x * y / N) / np.sqrt(N)
+    error = np.max(np.abs(salida.data - teoria))
+    fidelidad = abs(np.vdot(teoria, salida.data))**2
+    assert np.allclose(salida.data, teoria, atol=1e-12)
+    estados_qft[x] = salida
+
+# Apartado b): el qubit q_j gira 2π/2^(4-j) por cada incremento de x
+for j in range(4):
+    periodo = 2**(4 - j)
+    delta = 2 * np.pi / periodo
+    for x, psi in estados_qft.items():
+        rho_j = partial_trace(psi, [k for k in range(4) if k != j])
+        bloch = np.array([rho_j.expectation_value(Pauli(p)).real for p in 'XYZ'])
+        angulo = delta * x
+        assert np.allclose(bloch, [np.cos(angulo), np.sin(angulo), 0], atol=1e-12)
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Ejercicio 1.2: circuito genérico de la QFT y comparación con la DFT ($n=2,3,4$) y con \texttt{QFTGate} ($n=8,\dots,12$).},label={lst:b1_12}]
+def qft_circuito(n, swaps=True):
+    """QFT de n qubits (Figura 2). Convenio de Qiskit: q_{n-1} es el bit más significativo."""
+    qc = QuantumCircuit(n, name=f'QFT{n}')
+    for j in reversed(range(n)):                 # del qubit más significativo al menos significativo
+        qc.h(j)
+        for k in range(2, j + 2):                # R_k = P(2π/2^k), controlada por q_{j-k+1}
+            qc.cp(2 * np.pi / 2**k, j - k + 1, j)
+    if swaps:
+        for i in range(n // 2):
+            qc.swap(i, n - 1 - i)
+    return qc
+
+# Apartado a): la matriz de Operator es (1/sqrt(N))·ω^(x·y), con ω = e^(2πi/N)
+for n in [2, 3, 4]:
+    N = 2**n
+    M = Operator(qft_circuito(n)).data
+    assert np.allclose(np.abs(M), 1 / np.sqrt(N), atol=1e-12)
+    k = np.round(np.angle(M) / (2 * np.pi / N)).astype(int) % N     # exponente de ω
+    assert np.allclose(M, np.exp(2j * np.pi * k / N) / np.sqrt(N), atol=1e-12)
+    x = np.arange(N)
+    print(f'¿Exponentes iguales a x·y mod {N}? {np.array_equal(k, np.outer(x, x) % N)}')
+
+# Apartado b): comparación con QFTGate mediante vectores de estado
+for n in range(8, 13):
+    N = 2**n
+    propia, libreria = qft_circuito(n), QFTGate(n)
+    for x in [0, 1]:
+        psi = Statevector.from_int(x, N)
+        a = psi.evolve(propia).data
+        b = psi.evolve(libreria).data
+        err_lib = np.max(np.abs(a - b))
+        assert err_lib < 1e-10
+\end{lstlisting}
+
+%--------------------------------------------------------------------
+\subsection{Bloque 2: multiplicación con QFT}
+
+Cada pareja de bits $a_i,b_j$ aplica sobre $r_k$ una fase doblemente controlada (\texttt{mcp}). Se comprueba la
+amplitud exacta del estado final con \texttt{Statevector} y el resultado medido con \texttt{AerSimulator}.
+
+\begin{lstlisting}[caption={Ejercicio 2.1: multiplicador con QFT y comprobación de los productos $2\times3$, $3\times3$ y $1\times2$.},label={lst:b2_mult}]
+def multiplicador_qft(n_a, n_b):
+    a = QuantumRegister(n_a, 'a')
+    b = QuantumRegister(n_b, 'b')
+    r = QuantumRegister(n_a + n_b, 'r')
+    qc = QuantumCircuit(a, b, r, name='Multiplicacion QFT')
+    n_r = len(r)
+    qc.append(QFTGate(n_r), r)
+    for i in range(n_a):
+        for j in range(n_b):
+            for k in range(n_r):
+                if i + j + k < n_r:
+                    angulo = 2 * np.pi / 2**(n_r - i - j - k)
+                    qc.mcp(angulo, [a[i], b[j]], r[k])
+    qc.append(QFTGate(n_r).inverse(), r)
+    return qc
+
+def circuito_producto(a, b, n_a=2, n_b=2):
+    operador = multiplicador_qft(n_a, n_b)
+    qc = QuantumCircuit(*operador.qregs)
+    preparar_entero(qc, qc.qregs[0], a)
+    preparar_entero(qc, qc.qregs[1], b)
+    qc.barrier()
+    qc.compose(operador, inplace=True)
+    return qc
+
+for a, b in [(2, 3), (3, 3), (1, 2)]:
+    qc = circuito_producto(a, b)
+    salida = Statevector(qc)
+    # La etiqueta completa es |r3 r2 r1 r0 b1 b0 a1 a0>.
+    indice = a + (b << 2) + ((a * b) << 4)
+    assert np.isclose(abs(salida.data[indice])**2, 1, atol=1e-12)
+    counts = medir_registro(qc, [4, 5, 6, 7])
+    cadena, valor, frecuencia = resumen_resultado(counts, 4)
+    assert valor == a * b and len(counts) == 1
+\end{lstlisting}
+
+%--------------------------------------------------------------------
+\subsection{Bloque 3: funciones aritméticas con QFT}
+
+La suma y la resta comparten circuito: solo cambia el signo de las fases. La multiplicación reutiliza las
+funciones del Bloque~2.
+
+\begin{lstlisting}[caption={Ejercicios 3.1 y 3.2: suma $320+150$ y resta $1200-547$ en la base de Fourier.},label={lst:b3_suma_resta}]
+def fases_registro(n_a, n_b, signo=1):
+    """Acumula +B o -B sobre A, estando A en la base de Fourier."""
+    a = QuantumRegister(n_a, 'A')
+    b = QuantumRegister(n_b, 'B')
+    qc = QuantumCircuit(a, b, name='+B en Fourier' if signo == 1 else '-B en Fourier')
+    for i in range(n_b):
+        for j in range(n_a):
+            if i + j < n_a:
+                angulo = signo * 2 * np.pi / 2**(n_a - i - j)
+                qc.cp(angulo, b[i], a[j])
+    return qc
+
+def suma_resta_qft(a_valor, b_valor, n_a, n_b, signo=1):
+    a = QuantumRegister(n_a, 'A')
+    b = QuantumRegister(n_b, 'B')
+    qc = QuantumCircuit(a, b)
+    preparar_entero(qc, a, a_valor)
+    preparar_entero(qc, b, b_valor)
+    qc.barrier()
+    qc.append(QFTGate(n_a), a)
+    qc.append(fases_registro(n_a, n_b, signo).to_gate(), list(a) + list(b))
+    qc.append(QFTGate(n_a).inverse(), a)
+    return qc
+
+# Suma: A (10 qubits) <- 320 + 150; B (8 qubits) se conserva
+qc_suma = suma_resta_qft(320, 150, 10, 8, signo=1)
+assert medir_registro(qc_suma, list(range(10))) == {'0111010110': shots}
+assert medir_registro(qc_suma, list(range(10, 18))) == {'10010110': shots}
+
+# Resta: A (12 qubits) <- 1200 - 547; B (10 qubits) se conserva
+qc_resta = suma_resta_qft(1200, 547, 12, 10, signo=-1)
+assert medir_registro(qc_resta, list(range(12))) == {'001010001101': shots}
+assert medir_registro(qc_resta, list(range(12, 22))) == {'1000100011': shots}
+
+def interpretar_complemento_dos(cadena):
+    valor = int(cadena, 2)
+    return valor - 2**len(cadena) if cadena[0] == '1' else valor
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Ejercicio 3.3: multiplicación $53\times4$ reutilizando las funciones del ejercicio 2.1.},label={lst:b3_mult}]
+a_val, b_val = 53, 4
+n_a, n_b = a_val.bit_length(), b_val.bit_length()      # 6 y 3
+n_r = n_a + n_b                                       # 9
+reg_r = list(range(n_a + n_b, n_a + n_b + n_r))       # q9..q17
+
+qc = circuito_producto(a_val, b_val, n_a=n_a, n_b=n_b)
+salida = Statevector(qc)
+# La etiqueta completa es |r b a>: a en los bits 0..5, b en 6..8 y r en 9..17.
+indice = a_val + (b_val << n_a) + ((a_val * b_val) << (n_a + n_b))
+assert np.isclose(abs(salida.data[indice])**2, 1, atol=1e-12)
+
+counts = medir_registro(qc, reg_r)
+cadena, valor, frecuencia = resumen_resultado(counts, n_r)
+assert valor == a_val * b_val and len(counts) == 1
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Ejercicio 3.4: división restaurativa $12/5$ con sumas y restas en la base de Fourier.},label={lst:b3_div}]
+def suma_fourier(qc, ventana, D, signo, control=None):
+    """Suma (signo=+1) o resta (signo=-1) el registro D a la ventana usando la QFT.
+    Si se indica 'control', las fases solo se aplican cuando ese qubit vale 1."""
+    n_w = len(ventana)
+    qc.append(QFTGate(n_w), ventana)
+    for j in range(len(D)):
+        for k in range(n_w):
+            if j + k < n_w:
+                angulo = signo * 2 * np.pi * 2**(j + k) / 2**n_w
+                if control is None:
+                    qc.cp(angulo, D[j], ventana[k])
+                else:
+                    qc.mcp(angulo, [control, D[j]], ventana[k])
+    qc.append(QFTGate(n_w).inverse(), ventana)
+
+def circuito_division(x, d, n=4, m=4):
+    R = QuantumRegister(n + m - 1, 'R')   # dividendo (R0..R3) + 3 qubits a 0; al final, el resto
+    D = QuantumRegister(m, 'D')           # divisor
+    Q = QuantumRegister(n, 'Q')           # cociente
+    s = QuantumRegister(1, 's')           # bit de signo
+    qc = QuantumCircuit(R, D, Q, s)
+    preparar_entero(qc, R[:n], x)
+    preparar_entero(qc, D, d)
+    qc.barrier()
+    for i in reversed(range(n)):                                  # del bit más significativo al menor
+        ventana = list(R[i:min(i + m + 1, n + m - 1)]) + [s[0]]   # s es el MSB (signo)
+        suma_fourier(qc, ventana, D, -1)                          # ventana <- ventana - D
+        qc.cx(s[0], Q[i])                                         # Q_i <- signo (1 si fue negativa)
+        suma_fourier(qc, ventana, D, +1, control=Q[i])            # si fue negativa, se deshace
+        qc.x(Q[i])                                                # Q_i = 1 si D cabía
+    return qc
+
+n, m = 4, 4
+qc_div = circuito_division(12, 5, n, m)
+reg_Q = list(range(2 * m + n - 1, 2 * m + 2 * n - 1))            # Q ocupa q11..q14
+counts_Q = medir_registro(qc_div, reg_Q)
+cadena, cociente, frecuencia = resumen_resultado(counts_Q, n)
+assert cociente == 12 // 5 and len(counts_Q) == 1
+\end{lstlisting}
+
+%--------------------------------------------------------------------
+\subsection{Bloque 4: QPE y QFT en el algoritmo de Shor}
+
+El operador $U_a|y\rangle=|ay\bmod N\rangle$ se construye como matriz de permutación, que deja fijos los
+estados $y\ge N$. El orden se recupera con fracciones continuas y se valida comprobando $a^r\equiv1\pmod N$.
+
+\begin{lstlisting}[caption={Ejercicio 4.1 a) y b): circuito de Shor para $N=15$, $a=2$ y recuperación del orden y los factores.},label={lst:b4_shor}]
+def multiplicacion_modular(a, N):
+    n = (N - 1).bit_length()
+    if math.gcd(a, N) != 1:
+        raise ValueError('a y N deben ser coprimos.')
+    matriz = np.zeros((2**n, 2**n), dtype=complex)
+    for y in range(2**n):
+        destino = (a * y) % N if y < N else y
+        matriz[destino, y] = 1
+    assert np.allclose(matriz.conj().T @ matriz, np.eye(2**n))
+    return matriz
+
+def circuito_shor(N=15, a=2, t=8):
+    n = (N - 1).bit_length()
+    evaluacion = QuantumRegister(t, 'eval')
+    trabajo = QuantumRegister(n, 'eigen')
+    qc = QuantumCircuit(evaluacion, trabajo)
+    qc.x(trabajo[0])
+    qc.h(evaluacion)
+    qc.barrier()
+    for j in range(t):
+        potencia = pow(a, 2**j, N)
+        puerta = UnitaryGate(multiplicacion_modular(potencia, N),
+                             label=f'U^{2**j}').control(1)
+        qc.append(puerta, [evaluacion[j]] + list(trabajo))
+    qc.barrier()
+    qc.append(QFTGate(t).inverse(), evaluacion)
+    return qc
+
+qc_shor = circuito_shor()
+prob_shor = Statevector(qc_shor).probabilities(list(range(8)))
+counts_shor = medir_registro(qc_shor, list(range(8)))
+assert np.allclose(prob_shor[[0, 64, 128, 192]], 0.25, atol=1e-10)
+
+def recuperar_orden(m, t, a, N):
+    if m == 0:
+        return Fraction(0, 1), None
+    fraccion = Fraction(m, 2**t).limit_denominator(N - 1)
+    # La fraccion reducida puede revelar un divisor de r, no necesariamente r.
+    for candidato in range(fraccion.denominator, N, fraccion.denominator):
+        if pow(a, candidato, N) == 1:
+            return fraccion, candidato
+    return fraccion, None
+
+def obtener_factores(a, N, r):
+    if r is None or r % 2:
+        return None
+    x = pow(a, r // 2, N)
+    if x in (1, N - 1):
+        return None
+    p, q = math.gcd(x - 1, N), math.gcd(x + 1, N)
+    return (p, q) if 1 < p < N and 1 < q < N and p * q == N else None
+
+for m in [0, 64, 128, 192]:
+    fraccion, r = recuperar_orden(m, 8, 2, 15)
+    factores = obtener_factores(2, 15, r)
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Ejercicio 4.1 c): cambios sugeridos en el cuaderno de Shor (otros valores de $a$ y $N$) y parte clásica.},label={lst:b4_cambios}]
+sim_41c = AerSimulator(seed_simulator=seed)
+
+def ejecutar(qc, n_shots=shots):
+    compilado = transpile(qc, sim_41c, optimization_level=0)
+    return sim_41c.run(compilado, shots=n_shots, seed_simulator=seed).result().get_counts()
+
+def generate_base_matrix(a, N, eigen_qubits):
+    """Igual que en el cuaderno: U|y> = |a·y mod N> para y < N y U|y> = |y> para y >= N."""
+    u = np.zeros([2**eigen_qubits, 2**eigen_qubits], dtype=int)
+    for i in range(N):
+        u[a * i % N][i] = 1
+    for i in range(N, 2**eigen_qubits):
+        u[i][i] = 1
+    return u
+
+def controlada(M):
+    """|0><0| ⊗ I + |1><1| ⊗ M, con el control como primer qubit de la puerta."""
+    d = M.shape[0]
+    C = np.zeros((2 * d, 2 * d), dtype=complex)
+    C[0::2, 0::2] = np.eye(d)
+    C[1::2, 1::2] = M
+    return C
+
+def shor(N, a):
+    eigen_qubits = math.ceil(np.log2(N))
+    eval_qubits = math.ceil(np.log2(N**2))
+    eigen = QuantumRegister(eigen_qubits, 'eigen')
+    ev = QuantumRegister(eval_qubits, 'eval')
+    qc = QuantumCircuit(eigen, ev, ClassicalRegister(eval_qubits, 'c'))
+    qc.x(eigen[0])                                   # |1> en el registro eigen
+    qc.h(ev)
+    u = generate_base_matrix(a, N, eigen_qubits)
+    for i in range(eval_qubits):
+        cu = controlada(np.linalg.matrix_power(u, 2**i))
+        qc.append(UnitaryGate(cu, label=f'CU^{2**i}'), [ev[i], *eigen])
+    qc.append(QFTGate(eval_qubits).inverse(), ev)
+    qc.measure(ev, range(eval_qubits))
+    return qc
+
+def orden_cuaderno(counts, a, N, t):
+    """Bucle del cuaderno: de la medida más frecuente a la menos, fracciones continuas
+    hasta encontrar un denominador r con a^r ≡ 1 (mod N)."""
+    for cadena in sorted(counts, key=counts.get, reverse=True):
+        r = Fraction(int(cadena, 2), 2**t).limit_denominator(N).denominator
+        if pow(a, r, N) == 1:
+            return r
+    return None
+
+ordenes = {}
+for N, a in [(15, 7), (15, 2), (13, 5), (13, 6), (21, 2)]:
+    qc = shor(N, a)
+    t = qc.num_clbits
+    counts = ejecutar(qc)
+    ordenes[(N, a)] = orden_cuaderno(counts, a, N, t)
+
+def parte_clasica(a, N, r):
+    """Misma lógica que la celda del cuaderno; devuelve el mensaje que imprimiría."""
+    if math.gcd(a, N) != 1:
+        return f'a={a} ya es un factor: p={a}, q={N // a}'
+    if r % 2 != 0:
+        return f'r={r} es impar: probar otra a'
+    p, q = math.gcd(pow(a, r // 2) + 1, N), math.gcd(pow(a, r // 2) - 1, N)
+    if p * q != N:
+        return 'p·q no es N: probar otra a'
+    return f'p={p}, q={q}'
+\end{lstlisting}
+
+%--------------------------------------------------------------------
+\subsection{Bloque 5: aritmética con QFT en PennyLane}
+
+En PennyLane el primer wire de cada registro es el bit más significativo. La suma de una constante en la base
+de Fourier se hace con $R_Z$, como en la demo de PennyLane, o con \texttt{PhaseShift}, para comparar el
+efecto sobre las fases relativas.
+
+\begin{lstlisting}[caption={Ejercicio 5.1: suma y multiplicación en PennyLane, comparación con Qiskit y efecto de $R_Z$ frente a \texttt{PhaseShift}.},label={lst:b5_51}]
+def sumar_constante_fourier_pl(k, wires, usar_rz=True):
+    for j, wire in enumerate(wires):
+        angulo = k * np.pi / 2**j
+        if usar_rz:
+            qml.RZ(angulo, wires=wire)
+        else:
+            qml.PhaseShift(angulo, wires=wire)
+
+def aritmetica_pl(n_a, n_b, n_r, operacion, usar_rz=True):
+    wires_a = list(range(n_a))
+    wires_b = list(range(n_a, n_a + n_b))
+    wires_r = list(range(n_a + n_b, n_a + n_b + n_r))
+    dev = qml.device('default.qubit', wires=wires_a + wires_b + wires_r)
+
+    @qml.qnode(dev)
+    def circuito(a, b):
+        qml.BasisEmbedding(a, wires=wires_a)
+        qml.BasisEmbedding(b, wires=wires_b)
+        qml.QFT(wires=wires_r)
+        if operacion == 'suma':
+            for registro in [wires_a, wires_b]:
+                for i, control in enumerate(registro):
+                    peso = 2**(len(registro) - 1 - i)
+                    qml.ctrl(sumar_constante_fourier_pl, control=control)(
+                        peso, wires_r, usar_rz)
+        elif operacion == 'producto':
+            for i, control_a in enumerate(wires_a):
+                for j, control_b in enumerate(wires_b):
+                    peso = 2**(n_a + n_b - 2 - i - j)
+                    qml.ctrl(sumar_constante_fourier_pl,
+                             control=[control_a, control_b])(peso, wires_r, usar_rz)
+        else:
+            raise ValueError('Operacion no reconocida.')
+        qml.adjoint(qml.QFT)(wires=wires_r)
+        return qml.probs(wires=wires_r)
+
+    return circuito
+
+suma_pl = aritmetica_pl(3, 3, 4, 'suma')
+producto_pl = aritmetica_pl(3, 3, 6, 'producto')
+for nombre, a, b, circuito in [('suma', 7, 3, suma_pl), ('producto', 3, 7, producto_pl)]:
+    probs = np.asarray(circuito(a, b))
+    esperado = a + b if nombre == 'suma' else a * b
+    assert np.isclose(probs[esperado], 1, atol=1e-12)
+
+# Mismos productos y probabilidades de salida que en Qiskit (ejercicio 2.1)
+producto_pl_2bits = aritmetica_pl(2, 2, 4, 'producto')
+for a, b in [(2, 3), (3, 3), (1, 2)]:
+    qiskit_probs = Statevector(circuito_producto(a, b)).probabilities([4, 5, 6, 7])
+    pl_probs = np.asarray(producto_pl_2bits(a, b))
+    assert np.allclose(qiskit_probs, pl_probs, atol=1e-12)
+
+# Apartado c): control en superposición, RZ frente a PhaseShift
+dev_fases = qml.device('default.qubit', wires=3)
+
+@qml.qnode(dev_fases)
+def suma_control_superpuesto(usar_rz):
+    qml.Hadamard(wires=0)
+    qml.QFT(wires=[1, 2])
+    qml.ctrl(sumar_constante_fourier_pl, control=0)(1, [1, 2], usar_rz)
+    qml.adjoint(qml.QFT)(wires=[1, 2])
+    return qml.state()
+
+estado_rz = np.asarray(suma_control_superpuesto(True))
+estado_p = np.asarray(suma_control_superpuesto(False))
+assert np.allclose(np.abs(estado_rz)**2, np.abs(estado_p)**2, atol=1e-12)   # mismas probabilidades
+fidelidad_fases = abs(np.vdot(estado_p, estado_rz))**2
+assert np.isclose(fidelidad_fases, np.cos(3*np.pi/8)**2)                    # pero distintas fases
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Ejercicio 5.2: división entera de G. Alonso (|Ket.G$\rangle$) y comprobación con varios ejemplos, incluido $12/5$.},label={lst:b5_52}]
+# ----- Código original de G. Alonso (|Ket.G⟩), sin cambios -----
+def add_k_fourier(k, wires):
+    for j in range(len(wires)):
+        qml.RZ(k * np.pi / (2**j), wires=wires[j])
+
+def substract_m_n(wires_m, wires_n):
+    # |m>|n> ->  |m - n> |n>
+    qml.QFT(wires=wires_m)
+    for i in range(len(wires_n)):
+        qml.ctrl(add_k_fourier, control=wires_n[i])(-2 **(len(wires_n) - i - 1), wires_m)
+    qml.adjoint(qml.QFT)(wires=wires_m)
+
+def is_greater(wires_m, wires_n, wires_aux, wires_target):
+    wires_m_aux = [wires_aux] + list(wires_m)
+    substract_m_n(wires_m_aux, wires_n)
+    qml.PauliX(wires=wires_aux)
+    qml.CNOT(wires=[wires_aux, wires_target])
+    qml.PauliX(wires=wires_aux)
+    qml.adjoint(substract_m_n)(wires_m_aux, wires_n)
+
+def division(wires_dividendo, wires_divisor, wires_aux_dividendo, wires_solucion, wires_aux):
+    wires_dividendo_totales = wires_aux_dividendo + wires_dividendo
+    for i in range(len(wires_solucion)):
+        window = wires_dividendo_totales[i - 1: len(wires_divisor) + i]
+        if i == 0:
+            window = wires_dividendo_totales[0: len(wires_divisor)]
+        is_greater(window, wires_divisor, wires_aux, wires_solucion[i])
+        qml.ctrl(substract_m_n, control=wires_solucion[i])(window, wires_divisor)
+
+# ----- Comprobación con varios ejemplos -----
+def dividir(x, d, n, m):
+    """Divide x (n bits) entre d (m bits) con el circuito de Ket.G. Devuelve (cociente, resto)."""
+    wires_dividendo = list(range(n))
+    wires_divisor = list(range(n, n + m))
+    wires_aux_dividendo = list(range(n + m, n + 2 * m - 1))
+    wires_solucion = list(range(n + 2 * m - 1, 2 * n + 2 * m - 1))
+    wires_aux = 2 * n + 2 * m - 1
+
+    dev = qml.device('default.qubit', wires=2 * n + 2 * m)
+
+    @qml.set_shots(1)
+    @qml.qnode(dev)
+    def circuit():
+        qml.BasisEmbedding(x, wires=wires_dividendo)
+        qml.BasisEmbedding(d, wires=wires_divisor)
+        division(wires_dividendo, wires_divisor, wires_aux_dividendo, wires_solucion, wires_aux)
+        return qml.sample(wires=wires_solucion + wires_dividendo)
+
+    muestra = [int(b) for b in circuit()[0]]
+    cociente = int(''.join(map(str, muestra[:n])), 2)     # wires_solucion (MSB primero)
+    resto = int(''.join(map(str, muestra[n:])), 2)        # lo que queda en wires_dividendo
+    return cociente, resto
+
+for x, d, n, m in [(32, 13, 6, 4), (12, 5, 4, 4), (15, 4, 4, 4), (7, 9, 4, 4), (13, 13, 4, 4)]:
+    cociente, resto = dividir(x, d, n, m)
+    assert (cociente, resto) == (x // d, x % d)
+\end{lstlisting}
+
+%--------------------------------------------------------------------
+\subsection{Bloque 6: simulación con ruido}
+
+Las ejecuciones con ruido usan los modelos de QPU reales de IBM (\textit{fake backends}). El circuito se
+transpila con la disposición fija $q_j\to j$ y se simula con matriz de densidad.
+
+\begin{lstlisting}[caption={Ejercicios 6.1 y 6.2: variantes del estado GHZ, $F_{\text{error}}$ y simulación con los modelos de ruido.},label={lst:b6_ghz}]
+def ghz(n=3, variante='estrella'):
+    qc = QuantumCircuit(n, name=f'GHZ {n} - {variante}')
+    qc.h(0)
+    if variante == 'estrella':
+        for j in range(1, n):
+            qc.cx(0, j)
+    elif variante == 'orden inverso':
+        for j in range(n - 1, 0, -1):
+            qc.cx(0, j)
+    elif variante == 'cadena':
+        for j in range(1, n):
+            qc.cx(j - 1, j)
+    else:
+        raise ValueError('Variante GHZ no reconocida.')
+    return qc
+
+def f_error(counts, n):
+    total = sum(counts.values())
+    return 1 - (counts.get('0' * n, 0) + counts.get('1' * n, 0)) / total
+
+def simular_fake(qc, backend, semilla=seed, n_shots=shots):
+    n = qc.num_qubits
+    medido = qc.copy()
+    medido.measure_all()
+    compilado = transpile(medido, backend=backend, initial_layout=list(range(n)),
+                         optimization_level=1, seed_transpiler=semilla)
+    simulador = AerSimulator.from_backend(backend, method='density_matrix',
+                                          max_parallel_threads=1)
+    counts = simulador.run(compilado, shots=n_shots,
+                           seed_simulator=semilla).result().get_counts()
+    n_dos_qubits = sum(inst.operation.num_qubits == 2 for inst in compilado.data)
+    return counts, compilado, n_dos_qubits
+
+# 6.1: GHZ de 3 qubits, ideal y con FakeManilaV2
+qc_ghz = ghz()
+counts_ghz_ideal = medir_registro(qc_ghz, [0, 1, 2])
+assert set(counts_ghz_ideal) <= {'000', '111'}
+counts_manila, circuito_manila, puertas2_manila = simular_fake(qc_ghz, FakeManilaV2())
+
+# 6.2: circuitos equivalentes y varios modelos de ruido
+variantes_ghz = [('Estrella 3', ghz(3, 'estrella')), ('Orden inverso 3', ghz(3, 'orden inverso')),
+                 ('Cadena 3', ghz(3, 'cadena')), ('Cadena 4', ghz(4, 'cadena')),
+                 ('Cadena 5', ghz(5, 'cadena'))]
+fakes = [FakeManilaV2(), FakeLimaV2(), FakeBelemV2()]
+estudio_ruido = []
+for backend in fakes:
+    for nombre, qc in variantes_ghz:
+        counts, compilado, puertas2 = simular_fake(qc, backend)
+        error = f_error(counts, qc.num_qubits)
+        sigma = np.sqrt(error * (1 - error) / sum(counts.values()))
+        estudio_ruido.append({'backend': backend.name, 'circuito': nombre,
+                              'n': qc.num_qubits, 'profundidad': compilado.depth(),
+                              'puertas2': puertas2, 'F_error': error,
+                              'sigma': sigma, 'counts': counts})
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Ejercicio 6.3: GHZ replicado en toda la arquitectura y GHZ con qubits dummy.},label={lst:b6_dummy}]
+variante_63 = 'cadena'          # variante de 3 qubits usada en el 6.3
+copias = [[0, 1, 2], [3, 4]]    # GHZ de 3 qubits + copia recortada a 2 qubits (5 qubits ocupados)
+
+def ghz_replicado(n_total, grupos, variante=variante_63):
+    """Una GHZ independiente en cada grupo de qubits físicos."""
+    qc = QuantumCircuit(n_total)
+    for grupo in grupos:
+        qc.compose(ghz(len(grupo), variante), qubits=grupo, inplace=True)
+    return qc
+
+def f_error_grupos(counts, grupos, dummies=()):
+    """Muestra correcta si cada grupo es todo 0 o todo 1 y todos los dummies valen 0."""
+    total = sum(counts.values())
+    correctas = 0
+    for cadena, c in counts.items():
+        bits = cadena.replace(' ', '')[::-1]          # bits[q] = resultado del qubit q
+        ok = all(len({bits[q] for q in g}) == 1 for g in grupos) \
+             and all(bits[q] == '0' for q in dummies)
+        correctas += c * ok
+    return 1 - correctas / total
+
+# a) GHZ replicado en los 5 qubits
+qc_63a = ghz_replicado(5, copias)
+for backend in fakes:
+    counts, compilado, puertas2 = simular_fake(qc_63a, backend)
+    assert puertas2 == 3                              # 2 CNOT de la GHZ + 1 de la copia: sin SWAP
+    F = f_error_grupos(counts, copias)
+
+# b) GHZ en q0-q1-q2 con q3 y q4 como dummies
+grupo_ghz, dummies = [[0, 1, 2]], [3, 4]
+qc_63b = ghz_replicado(5, grupo_ghz)              # q3 y q4 sin puertas
+for backend in fakes:
+    counts, compilado, puertas2 = simular_fake(qc_63b, backend)
+    F = f_error_grupos(counts, grupo_ghz, dummies)
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Ejercicio 6.4: puertas nativas de las arquitecturas disponibles.},label={lst:b6_nativas}]
+no_unitarias = {'measure', 'reset', 'delay', 'if_else', 'for_loop', 'switch_case', 'while_loop'}
+
+for b in fakes:
+    nativas = sorted(op for op in b.operation_names if op not in no_unitarias)
+    dos_qubits = [g for g in nativas if b.target.operation_from_name(g).num_qubits == 2]
+    tipo = (getattr(b, '_conf_dict', None) or {}).get('processor_type') or {}
+    procesador = f"{tipo.get('family', '—')} r{tipo.get('revision', '?')}" if tipo else '—'
+\end{lstlisting}

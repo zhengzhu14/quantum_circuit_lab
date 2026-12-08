@@ -1,0 +1,194 @@
+\section{Bloque 1. Definición de la QFT}\label{sec:bloque_1}
+\subsection{Ejercicio 1.1. QFT sobre la base computacional}
+
+\textbf{Apartado a) Representación de las 16 entradas y sus transformadas.}
+Las Figuras~\ref{fig:bloch_0_7} y~\ref{fig:bloch_8_15} muestran, para cada uno de
+los 16 valores de $x$, los cuatro qubits del estado computacional $|x\rangle$
+(izquierda) y los del estado de Fourier $\mathrm{QFT}|x\rangle$ (derecha). Las
+figuras etiquetan explícitamente los qubits $q_0,\ldots,q_3$.
+
+En la entrada, cada qubit está en un polo de la esfera: el norte si el bit
+correspondiente de $x$ es 0 y el sur si es 1. Tras la QFT, los cuatro qubits
+pasan al ecuador, porque cada uno queda en una superposición equiprobable de
+$|0\rangle$ y $|1\rangle$ y toda la información de $x$ está en las fases. Se
+comparan también las amplitudes con la definición analítica de $F_{16}$: en los
+16 casos coinciden con $e^{2\pi i\,xy/16}/4$ salvo errores de redondeo, con
+fidelidad 1.
+
+\figurasbloch{0000/0,0001/1,0010/2,0011/3,0100/4,0101/5,0110/6,0111/7}{0,\ldots,7}{fig:bloch_0_7}
+\figurasbloch{1000/8,1001/9,1010/10,1011/11,1100/12,1101/13,1110/14,1111/15}{8,\ldots,15}{fig:bloch_8_15}
+
+\textbf{Apartado b) Precisión angular y vueltas.} Con el orden nativo de Qiskit,
+cada qubit es
+$$|\psi_j(x)\rangle=\frac{|0\rangle+e^{i\varphi_j(x)}|1\rangle}{\sqrt2},
+\qquad \varphi_j(x)=\frac{2\pi x}{2^{4-j}}\pmod{2\pi}.$$
+
+Su vector de Bloch es $(\cos\varphi_j,\sin\varphi_j,0)$, de modo que queda en el
+ecuador, como se ve en las esferas de la derecha de las
+Figuras~\ref{fig:bloch_0_7} y~\ref{fig:bloch_8_15}. La Tabla~\ref{tab:angulos_qft}
+recoge el ángulo $\varphi_j(x)$ de cada qubit para los 16 valores de $x$.
+
+El qubit $q_0$ es el de mayor resolución: su ángulo avanza el incremento mínimo
+$2\pi/16=\pi/8=22.5^\circ$ cada vez que $x$ aumenta en 1. Los qubits $q_1$, $q_2$ y
+$q_3$ avanzan $45^\circ$, $90^\circ$ y $180^\circ$ por paso. En las figuras, la flecha
+de $q_0$ gira poco a poco a lo largo de todo el recorrido, mientras que la de $q_3$
+alterna entre $+x$ y $-x$ en cada paso.
+
+\begin{table}[htbp]
+  \centering
+  \includegraphics[width=0.9\linewidth]{imagenes/bloque1/e1_1_tabla_angulos.png}
+  \caption{Ángulo $\varphi_j(x)$ de cada qubit $q_j$ tras la QFT para
+    $x=0,\ldots,15$.}
+  \label{tab:angulos_qft}
+\end{table}
+
+Al cerrar el recorrido de los 16 valores, volviendo de $x=15$ a $x=16\equiv0$,
+$q_0,q_1,q_2,q_3$ realizan, respectivamente, 1, 2, 4 y 8 vueltas. Si el recorrido se
+detiene en $x=15$, sin ese último paso de cierre, los ángulos acumulados son
+$15/16$, $15/8$, $15/4$ y $15/2$ vueltas. Esta distinción evita contar 16
+incrementos donde solo se han representado 15.
+
+
+
+
+
+\subsection{Ejercicio 1.2. Circuito genérico de la QFT}
+
+La función \texttt{qft\_circuito(n)} sigue el esquema de la Figura~2 del enunciado
+con el convenio de Qiskit ($q_{n-1}$ es el bit más significativo):
+
+\begin{enumerate}
+  \item Para $j=n-1,\dots,0$ (del qubit más significativo al menos significativo):
+        puerta H sobre $q_j$ y, a continuación, las fases controladas
+        $R_k=P(2\pi/2^k)$, $k=2,\dots,j+1$, con control en el qubit de menor peso
+        $q_{j-k+1}$ y objetivo $q_j$.
+  \item $\lfloor n/2\rfloor$ puertas SWAP que invierten el orden de los qubits.
+\end{enumerate}
+
+Con la entrada $|x\rangle$, al terminar el paso 1 el qubit $q_j$ queda en
+$\big(|0\rangle+e^{2\pi i\,x/2^{j+1}}|1\rangle\big)/\sqrt2$: la H aporta el bit
+$x_j$ (media vuelta) y cada $R_k$ añade $x_{j-k+1}/2^k$ vueltas, mientras que los
+bits de mayor peso dan vueltas completas y no contribuyen. Los SWAP llevan ese
+estado a la posición $k=n-1-j$, donde la fase es $2\pi x/2^{n-k}$, que es la forma
+producto del recordatorio teórico. El circuito tiene $n$ puertas H y $n(n-1)/2$
+fases controladas, es decir, $n(n+1)/2$ puertas, más $\lfloor n/2\rfloor$ SWAP.
+La Figura~\ref{fig:qft_ejemplo} muestra el circuito para $n=4$: 4 puertas H,
+6 fases controladas y 2 SWAP.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.9\linewidth]{imagenes/bloque1/e1_2_qft_ejemplo.png}
+  \caption{Circuito generado por \texttt{qft\_circuito(4)}.}
+  \label{fig:qft_ejemplo}
+\end{figure}
+
+\textbf{Apartado a) Comparación con la matriz de la transformada discreta de
+Fourier ($n=2,3,4$).} La matriz de la DFT que corresponde a la definición de la
+QFT es
+$$(F_N)_{yx}=\frac{1}{\sqrt N}\,e^{2\pi i\,xy/N},\qquad N=2^n .$$
+\texttt{Operator} usa el mismo convenio \emph{little-endian} que el circuito, de
+modo que el índice de fila y columna es directamente el entero $y$ o $x$. Se compara
+la matriz del circuito con $F_N$.
+
+\textbf{Matrices de la transformada discreta de Fourier.} Para $N=2^n$, la DFT
+asociada a la QFT es
+$$F_N=\frac{1}{\sqrt N}\begin{pmatrix}\omega^{xy}\end{pmatrix}_{y,x=0}^{N-1},
+\qquad \omega=e^{2\pi i/N},$$
+donde la fila $y$ es el estado de salida y la columna $x$ el de entrada. Como
+$\omega^N=1$, cada exponente se toma módulo $N$. A continuación se escribe $F_N$
+para cada caso y se muestra la matriz que devuelve
+\texttt{Operator(qft\_circuito(n))}.
+
+\textbf{n = 2} ($N=4$, $\omega=e^{2\pi i/4}=i$):
+$$F_4=\frac{1}{2}\begin{pmatrix}
+1 & 1 & 1 & 1\\
+1 & i & -1 & -i\\
+1 & -1 & 1 & -1\\
+1 & -i & -1 & i
+\end{pmatrix}$$
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.45\linewidth]{imagenes/bloque1/e1_2_qft_n2.png}
+  \caption{Matriz de \texttt{Operator(qft\_circuito(2))}.}
+  \label{fig:qft_n2}
+\end{figure}
+
+\textbf{n = 3} ($N=8$, $\omega=e^{2\pi i/8}=e^{i\pi/4}=\tfrac{1+i}{\sqrt2}$, con
+$\omega^2=i$, $\omega^4=-1$):
+$$F_8=\frac{1}{2\sqrt2}\begin{pmatrix}
+1 & 1 & 1 & 1 & 1 & 1 & 1 & 1 \\
+1 & \omega & \omega^{2} & \omega^{3} & \omega^{4} & \omega^{5} & \omega^{6} & \omega^{7} \\
+1 & \omega^{2} & \omega^{4} & \omega^{6} & 1 & \omega^{2} & \omega^{4} & \omega^{6} \\
+1 & \omega^{3} & \omega^{6} & \omega & \omega^{4} & \omega^{7} & \omega^{2} & \omega^{5} \\
+1 & \omega^{4} & 1 & \omega^{4} & 1 & \omega^{4} & 1 & \omega^{4} \\
+1 & \omega^{5} & \omega^{2} & \omega^{7} & \omega^{4} & \omega & \omega^{6} & \omega^{3} \\
+1 & \omega^{6} & \omega^{4} & \omega^{2} & 1 & \omega^{6} & \omega^{4} & \omega^{2} \\
+1 & \omega^{7} & \omega^{6} & \omega^{5} & \omega^{4} & \omega^{3} & \omega^{2} & \omega
+\end{pmatrix}$$
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.7\linewidth]{imagenes/bloque1/e1_2_qft_n3.png}
+  \caption{Matriz de \texttt{Operator(qft\_circuito(3))}.}
+  \label{fig:qft_n3}
+\end{figure}
+
+\textbf{n = 4} ($N=16$, $\omega=e^{2\pi i/16}=e^{i\pi/8}$, con $\omega^4=i$,
+$\omega^8=-1$):
+\[
+\resizebox{\linewidth}{!}{$
+F_{16}=\frac{1}{4}\begin{pmatrix}
+1 & 1 & 1 & 1 & 1 & 1 & 1 & 1 & 1 & 1 & 1 & 1 & 1 & 1 & 1 & 1 \\
+1 & \omega & \omega^{2} & \omega^{3} & \omega^{4} & \omega^{5} & \omega^{6} & \omega^{7} & \omega^{8} & \omega^{9} & \omega^{10} & \omega^{11} & \omega^{12} & \omega^{13} & \omega^{14} & \omega^{15} \\
+1 & \omega^{2} & \omega^{4} & \omega^{6} & \omega^{8} & \omega^{10} & \omega^{12} & \omega^{14} & 1 & \omega^{2} & \omega^{4} & \omega^{6} & \omega^{8} & \omega^{10} & \omega^{12} & \omega^{14} \\
+1 & \omega^{3} & \omega^{6} & \omega^{9} & \omega^{12} & \omega^{15} & \omega^{2} & \omega^{5} & \omega^{8} & \omega^{11} & \omega^{14} & \omega & \omega^{4} & \omega^{7} & \omega^{10} & \omega^{13} \\
+1 & \omega^{4} & \omega^{8} & \omega^{12} & 1 & \omega^{4} & \omega^{8} & \omega^{12} & 1 & \omega^{4} & \omega^{8} & \omega^{12} & 1 & \omega^{4} & \omega^{8} & \omega^{12} \\
+1 & \omega^{5} & \omega^{10} & \omega^{15} & \omega^{4} & \omega^{9} & \omega^{14} & \omega^{3} & \omega^{8} & \omega^{13} & \omega^{2} & \omega^{7} & \omega^{12} & \omega & \omega^{6} & \omega^{11} \\
+1 & \omega^{6} & \omega^{12} & \omega^{2} & \omega^{8} & \omega^{14} & \omega^{4} & \omega^{10} & 1 & \omega^{6} & \omega^{12} & \omega^{2} & \omega^{8} & \omega^{14} & \omega^{4} & \omega^{10} \\
+1 & \omega^{7} & \omega^{14} & \omega^{5} & \omega^{12} & \omega^{3} & \omega^{10} & \omega & \omega^{8} & \omega^{15} & \omega^{6} & \omega^{13} & \omega^{4} & \omega^{11} & \omega^{2} & \omega^{9} \\
+1 & \omega^{8} & 1 & \omega^{8} & 1 & \omega^{8} & 1 & \omega^{8} & 1 & \omega^{8} & 1 & \omega^{8} & 1 & \omega^{8} & 1 & \omega^{8} \\
+1 & \omega^{9} & \omega^{2} & \omega^{11} & \omega^{4} & \omega^{13} & \omega^{6} & \omega^{15} & \omega^{8} & \omega & \omega^{10} & \omega^{3} & \omega^{12} & \omega^{5} & \omega^{14} & \omega^{7} \\
+1 & \omega^{10} & \omega^{4} & \omega^{14} & \omega^{8} & \omega^{2} & \omega^{12} & \omega^{6} & 1 & \omega^{10} & \omega^{4} & \omega^{14} & \omega^{8} & \omega^{2} & \omega^{12} & \omega^{6} \\
+1 & \omega^{11} & \omega^{6} & \omega & \omega^{12} & \omega^{7} & \omega^{2} & \omega^{13} & \omega^{8} & \omega^{3} & \omega^{14} & \omega^{9} & \omega^{4} & \omega^{15} & \omega^{10} & \omega^{5} \\
+1 & \omega^{12} & \omega^{8} & \omega^{4} & 1 & \omega^{12} & \omega^{8} & \omega^{4} & 1 & \omega^{12} & \omega^{8} & \omega^{4} & 1 & \omega^{12} & \omega^{8} & \omega^{4} \\
+1 & \omega^{13} & \omega^{10} & \omega^{7} & \omega^{4} & \omega & \omega^{14} & \omega^{11} & \omega^{8} & \omega^{5} & \omega^{2} & \omega^{15} & \omega^{12} & \omega^{9} & \omega^{6} & \omega^{3} \\
+1 & \omega^{14} & \omega^{12} & \omega^{10} & \omega^{8} & \omega^{6} & \omega^{4} & \omega^{2} & 1 & \omega^{14} & \omega^{12} & \omega^{10} & \omega^{8} & \omega^{6} & \omega^{4} & \omega^{2} \\
+1 & \omega^{15} & \omega^{14} & \omega^{13} & \omega^{12} & \omega^{11} & \omega^{10} & \omega^{9} & \omega^{8} & \omega^{7} & \omega^{6} & \omega^{5} & \omega^{4} & \omega^{3} & \omega^{2} & \omega
+\end{pmatrix}$}
+\]
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{imagenes/bloque1/e1_2_qft_n4.png}
+  \caption{Matriz de \texttt{Operator(qft\_circuito(4))}.}
+  \label{fig:qft_n4}
+\end{figure}
+
+Las matrices de las Figuras~\ref{fig:qft_n2}, \ref{fig:qft_n3} y~\ref{fig:qft_n4}
+coinciden elemento a elemento con $F_4$, $F_8$ y $F_{16}$. Por tanto, el
+circuito implementa exactamente la transformada discreta de Fourier.
+
+\textbf{Apartado b) Comparación con la QFT de la librería para $n$ grande ($n=8$
+a $12$).} No se construye la matriz completa: se comparan los vectores de estado
+que produce \texttt{qft\_circuito(n)} con los de \texttt{QFTGate(n)} para dos
+entradas de la base computacional:
+\begin{itemize}
+  \item $|0\rangle$, cuya QFT es la superposición uniforme: $\tilde\psi_y=1/\sqrt N$
+        para todo $y$;
+  \item $|1\rangle$, cuya QFT recorre todas las fases de la DFT:
+        $\tilde\psi_y=\omega^{y}/\sqrt N$, con $\omega=e^{2\pi i/N}$.
+\end{itemize}
+
+\begin{table}[htbp]
+  \centering
+  \includegraphics[width=0.9\linewidth]{imagenes/bloque1/e1_2_tabla_comparacionQFTs.png}
+  \caption{Diferencia máxima entre los vectores de salida de \texttt{qft\_circuito(n)},
+    \texttt{QFTGate(n)} y la expresión teórica $\omega^{xy}/\sqrt N$, para las entradas
+    $|0\rangle$ y $|1\rangle$ y $n=8,\ldots,12$.}
+  \label{tab:comparacion_qft}
+\end{table}
+
+Como recoge la Tabla~\ref{tab:comparacion_qft}, para $n=8$ a $12$ los vectores de
+salida para $|0\rangle$ y $|1\rangle$ coinciden con los de \texttt{QFTGate}, con
+diferencias por debajo de $10^{-12}$ (error de redondeo).

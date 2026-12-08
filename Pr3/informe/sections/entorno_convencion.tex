@@ -1,0 +1,58 @@
+\section{Entorno de trabajo y convenciones}\label{sec:entorno_convenciones}
+
+%--------------------------------------------------------------------
+\subsection{Entorno de trabajo}\label{subsec:entorno}
+
+\begin{itemize}
+    \item \textbf{Software.} Python 3.12.3 en un cuaderno Jupyter, con \texttt{qiskit} (\texttt{2.6.1}),
+    \texttt{qiskit-aer} (\texttt{0.18.2}), \texttt{qiskit-ibm-runtime} (\texttt{0.51.0}),
+    \texttt{pennylane} (\texttt{0.45.1}), \texttt{numpy}, \texttt{matplotlib} y \texttt{tabulate}.
+    \item \textbf{Simulación.} Los histogramas se obtienen con \texttt{AerSimulator} y $4096$ disparos. Las
+    amplitudes y matrices exactas se calculan con \texttt{Statevector} y \texttt{Operator}. Todos los conteos
+    usan la semilla \texttt{seed\_simulator} $=98$, de modo que el cuaderno reproduce exactamente las figuras
+    y tablas.
+    \item \textbf{Ruido.} No se dispone de acceso a un ordenador cuántico real. Por indicación del profesor,
+    el Bloque~6 se simula con los modelos de ruido de QPU reales de IBM (\texttt{FakeManilaV2},
+    \texttt{FakeLimaV2} y \texttt{FakeBelemV2}), mediante \texttt{AerSimulator.from\_backend} con matriz de
+    densidad.
+\end{itemize}
+
+La Tabla~\ref{tab:entorno_simuladores} resume el simulador empleado en cada bloque.
+
+\begin{table}[htbp]
+    \centering
+    \begin{tabular}{c|p{0.45\textwidth}|p{0.3\textwidth}}
+    \hline
+    Bloque & Simulador & Uso \\
+    \hline
+    1 & \texttt{Statevector}, \texttt{Operator} & Esferas de Bloch y matrices de la QFT \\
+    2, 3 & \texttt{AerSimulator} (\textit{matrix product state}) y \texttt{Statevector} & Histogramas y verificación de los circuitos aritméticos \\
+    4 & \texttt{AerSimulator} & Histogramas de QPE y Shor \\
+    5 & PennyLane \texttt{default.qubit} & Aritmética y división entera \\
+    6 & \texttt{AerSimulator.from\_backend} (matriz de densidad) & GHZ con modelos de ruido \\
+    \hline
+    \end{tabular}
+    \caption{Simulador empleado en cada bloque.}\label{tab:entorno_simuladores}
+\end{table}
+
+%--------------------------------------------------------------------
+\subsection{Convenciones de notación}\label{subsec:convenciones}
+
+\paragraph{Orden de los bits.} En Qiskit (\textit{little-endian}), el qubit $q_0$ es el menos
+significativo: un estado se escribe $|q_{n-1}\dots q_1q_0\rangle$ y, en la cadena medida
+$c_{n-1}\dots c_0$, el bit de la derecha corresponde a $q_0$. En PennyLane se sigue el convenio contrario:
+el primer wire de cada lista es el bit más significativo. Los números en binario se escriben siempre con el
+bit más significativo a la izquierda, por ejemplo $12=1100$.
+
+\paragraph{Registros aritméticos.} En los Bloques~2, 3 y 5 se indica en cada ejercicio el tamaño de cada
+registro, su justificación (acarreo, signo o tamaño del producto) y los qubits que ocupa. Las sumas se
+hacen en la base de Fourier con fases controladas $P(\varphi)$, y la QFT de librería
+(\texttt{QFTGate}, \texttt{qml.QFT}) incluye los SWAP finales.
+
+\paragraph{Fases.} El autovalor de un operador se escribe $e^{2\pi i\theta}$ con $\theta\in[0,1)$, en
+fracciones de vuelta. En la QPE con $t$ qubits de evaluación, si se mide $m$, la fase estimada es
+$\tilde\theta=m/2^t$.
+
+\paragraph{Ruido.} El error se mide con
+$F_{\text{error}}=1-(n_{0\cdots0}+n_{1\cdots1})/n_{\text{shots}}$, y su incertidumbre estadística con
+$\sigma=\sqrt{F_{\text{error}}(1-F_{\text{error}})/n_{\text{shots}}}$.

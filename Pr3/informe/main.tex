@@ -1,0 +1,105 @@
+\documentclass[12pt]{article}
+
+% ---------- Paquetes ----------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\hypersetup{hidelinks}
+
+%\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amsthm,amssymb}
+\usepackage{braket}
+\usepackage{graphicx}
+
+\usepackage[dvipsnames]{xcolor}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{listings}
+
+\setcounter{MaxMatrixCols}{16}
+
+
+% ---------- Tipografía: EB Garamond (si está instalada) ----------
+%\IfFileExists{ebgaramond.sty}{\usepackage{ebgaramond}}{\usepackage{mathpazo}}
+\IfFileExists{lmodern.sty}{\usepackage{lmodern}}{}
+
+% ---------- Color del logo de la UAM ----------
+%\definecolor{uamazul}{RGB}{0,114,206}
+
+
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\Q}{\mathbb{Q}}
+
+% ---------- Datos del documento ----------
+%\title{Práctica 2: Algoritmos cuánticos básicos con Qiskit}
+%\author{Zhengkai Zhu\\ 
+%        Marco López Borrego}
+%\date{}
+
+
+\addto\captionsspanish{\renewcommand{\tablename}{Tabla}}
+
+%\setcounter{secnumdepth}{0}
+\newcounter{savedsecnumdepth}
+
+
+
+\usepackage{graphicx}
+\usepackage{pgffor}
+
+\newcommand{\figurasbloch}[3]{%
+  \begin{figure}[ph]
+    \centering
+    \foreach \b/\x in {#1}{%
+      \begin{minipage}{0.49\linewidth}\centering
+        \includegraphics[width=\linewidth]{imagenes/bloque1/e1_1_bloch_entrada_\b.png}
+      \end{minipage}\hfill
+      \begin{minipage}{0.49\linewidth}\centering
+        \includegraphics[width=\linewidth]{imagenes/bloque1/e1_1_bloch_qft_\b.png}
+      \end{minipage}\par\smallskip
+    }
+    \caption{Esferas de Bloch de los qubits $q_0,\ldots,q_3$ para $x=#2$. A la
+      izquierda, el estado de entrada $|x\rangle$; a la derecha, su transformada
+      $\mathrm{QFT}|x\rangle$.}
+    \label{#3}
+  \end{figure}}
+
+\begin{document}
+
+% ---------- Portada ----------
+\include{portada}
+
+
+\tableofcontents
+\newpage
+
+% ---------- Secciones (cada una en su propio fichero) ----------
+%\include{sections/objetivos}
+%\include{sections/entorno_convencion}
+\setcounter{savedsecnumdepth}{\value{secnumdepth}}         % guarda el valor de tu clase
+\setcounter{secnumdepth}{0}
+\include{sections/objetivos}                                          % o tu \section{Objetivos}
+\include{sections/entorno_convencion}
+\setcounter{secnumdepth}{\value{savedsecnumdepth}} 
+\include{sections/bloque1}
+\include{sections/bloque2}
+\include{sections/bloque3}
+\include{sections/bloque4}
+\include{sections/bloque5}
+\include{sections/bloque6}
+
+
+\setcounter{secnumdepth}{0}      % a partir de aquí, sin numerar
+\include{sections/conclusiones}
+\include{sections/apendice}
+
+% ---------- Bibliografía (opcional) ----------
+% \bibliographystyle{plain}
+% \bibliography{referencias}
+
+\end{document}

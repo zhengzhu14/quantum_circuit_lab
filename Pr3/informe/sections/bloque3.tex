@@ -1,0 +1,185 @@
+\section{Bloque 3. Evaluación de funciones aritméticas con QFT}\label{sec:bloque_3}
+
+\subsection{Ejercicio 3.1. Suma}
+Se implementa la suma reversible \textbf{en el propio registro del primer operando}:
+$$|a\rangle_A|b\rangle_B\longmapsto
+|(a+b)\bmod 2^{n_A}\rangle_A|b\rangle_B.$$
+El registro $B$ se conserva. La reversibilidad no exige mantener ambos
+operandos por separado, porque a partir de $a+b$ y $b$ se recupera $a$.
+
+Para $320+150$, $A$ tiene \textbf{10 qubits}: 9 para 320 y uno adicional para el
+acarreo. $B$ tiene \textbf{8 qubits} para 150. Se utilizan \textbf{18 qubits} en total.
+En $A$ se carga $0101000000$ y en $B$, $10010110$.
+
+Si $A$ está en la base de Fourier, cada bit $b_i$ controla sobre $A_j$ una fase
+$2\pi 2^{i+j}/2^{n_A}$. Tras la QFT inversa se recupera la suma. La
+Figura~\ref{fig:suma_circuito} muestra el circuito: preparación de los operandos,
+QFT sobre $A$, fases controladas por los bits de $B$ y QFT inversa.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.6\linewidth]{imagenes/bloque3/e3_1_suma_circuito.png}
+  \caption{Circuito de la suma $320+150$ con QFT ($A$: 10 qubits, $B$: 8 qubits).}
+  \label{fig:suma_circuito}
+\end{figure}
+
+Como muestra la Figura~\ref{fig:suma_histograma}, se obtiene
+\textbf{0111010110 = 470} en todos los disparos. El mayor resultado posible con
+los tamaños originales de los sumandos es $511+255=766<1024$, por lo que el
+registro de 10 qubits permite representar la suma sin desbordamiento.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.5\linewidth]{imagenes/bloque3/e3_1_suma_histograma_resultado.png}
+  \caption{Histograma del registro $A$ tras la suma $320+150$.}
+  \label{fig:suma_histograma}
+\end{figure}
+
+\subsection{Ejercicio 3.2. Resta}
+Se utiliza el mismo circuito, cambiando el signo de las fases:
+$$|a\rangle_A|b\rangle_B\longmapsto
+|(a-b)\bmod2^{n_A}\rangle_A|b\rangle_B.$$
+Para $1200-547$ se reservan \textbf{12 qubits en $A$}, incluidos el bit de signo y
+11 bits de magnitud binaria no signada de entrada, y \textbf{10 qubits en $B$}.
+En total son \textbf{22 qubits}. Las entradas son $010010110000$ y $1000100011$.
+Con estos tamaños, cualquier diferencia entre operandos de 11 y 10 bits cabe
+en el intervalo con signo de 12 bits, $[-2048,2047]$. El circuito se muestra en
+la Figura~\ref{fig:resta_circuito}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.5\linewidth]{imagenes/bloque3/e3_2_resta_circuito.png}
+  \caption{Circuito de la resta $1200-547$ con QFT ($A$: 12 qubits, $B$: 10 qubits).}
+  \label{fig:resta_circuito}
+\end{figure}
+
+La representación física sigue siendo modular: una diferencia negativa aparece
+como su complemento a dos. El bit más significativo indica el signo dentro
+del intervalo elegido.
+
+El resultado, en la Figura~\ref{fig:resta_histograma}, es
+\textbf{001010001101 = 653}. Su bit de signo es 0. Por ejemplo, con 5 bits,
+$3-5=-2$ se representaría como $11110=30\pmod{32}$; al interpretar el complemento
+a dos, $30-32=-2$.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.6\linewidth]{imagenes/bloque3/e3_2_resta_histograma_resultado.png}
+  \caption{Histograma del registro $A$ tras la resta $1200-547$.}
+  \label{fig:resta_histograma}
+\end{figure}
+
+\subsection{Ejercicio 3.3. Multiplicación}
+Se reutilizan las funciones del ejercicio 2.1 (\texttt{multiplicador\_qft} y
+\texttt{circuito\_producto}) para calcular $53\times4=212$:
+$$|a\rangle|b\rangle|0\rangle_r\longmapsto|a\rangle|b\rangle|ab\rangle_r .$$
+El número de bits de cada factor es $\lfloor\log_2 x\rfloor+1$. No se usa
+$\lceil\log_2 x\rceil$, que se queda corto para las potencias de 2: daría 2 bits
+para el 4, que necesita 3. Los registros son:
+\begin{itemize}
+  \item $a$: \textbf{6 qubits} para $53=110101$;
+  \item $b$: \textbf{3 qubits} para $4=100$;
+  \item $r$: \textbf{9 qubits}, $n_r=n_a+n_b$, ya que el mayor producto posible,
+        $63\times7=441$, cabe en 9 bits.
+\end{itemize}
+En total son \textbf{18 qubits}. Igual que en el ejercicio 2.1, cada pareja de bits
+$a_i,b_j$ aplica sobre $r_k$ una fase $2\pi\,2^{i+j+k}/2^{n_r}$ doblemente
+controlada, y las fases múltiplo de $2\pi$ se omiten. La
+Figura~\ref{fig:mult_circuito_53x4} muestra el circuito.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{imagenes/bloque3/e3_3_multiplicacion_circuito.png}
+  \caption{Circuito de la multiplicación $53\times4$ con QFT ($a$: 6 qubits,
+    $b$: 3 qubits, $r$: 9 qubits).}
+  \label{fig:mult_circuito_53x4}
+\end{figure}
+
+El registro de resultado mide \textbf{011010100 = 212} en todos los disparos
+(Figura~\ref{fig:mult_histograma_53x4}), y los registros $a$ y $b$ se conservan.
+El enunciado escribe el resultado con 10 bits, $0011010100$: es el mismo número
+con un cero más a la izquierda, ya que con $n_r=9$ el resultado ocupa 9 bits.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.6\linewidth]{imagenes/bloque3/e3_3_multiplicacion_histograma_resultado.png}
+  \caption{Histograma del registro $r$ tras la multiplicación $53\times4$.}
+  \label{fig:mult_histograma_53x4}
+\end{figure}
+
+\subsection{Ejercicio 3.4. División entera}
+
+Se implementa la \textbf{división larga en binario} (división restaurativa) con
+sumas y restas en la base de Fourier. El cociente se calcula bit a bit, del más
+significativo al menos significativo. En el paso $i$ se resta el divisor $d$ a una
+ventana del dividendo, lo que equivale a restar $d\cdot2^i$. El signo del resultado
+indica si el divisor cabía: si la resta es negativa, se deshace de forma
+controlada y el bit del cociente es 0; si no, se mantiene y el bit es 1. Así
+bastan $n$ pasos, uno por bit del cociente. Restar $d$ de uno en uno necesitaría
+hasta $2^n-1$ restas y un contador.
+
+La Tabla~\ref{tab:registros_division} recoge los registros, para un dividendo de
+$n=4$ bits y un divisor de $m=4$ bits.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabular}{l l p{3.8cm} l p{4.2cm}}
+    \hline
+    Registro & Qubits & Inicial & Final & Tamaño \\
+    \hline
+    $R$ & 7 (q0--q6)  & dividendo $12=1100$ en $R_0$--$R_3$, $R_4$--$R_6=0$ & resto en $R_0$--$R_3$ & $n+m-1$, para que quepa la ventana del primer paso \\
+    $D$ & 4 (q7--q10) & divisor $5=0101$ & 5 & $m$ bits \\
+    $Q$ & 4 (q11--q14) & 0 & cociente & $n$ bits: el cociente máximo es $15/1=15$ \\
+    $s$ & 1 (q15) & 0 & 0 & bit de signo de la resta \\
+    \hline
+  \end{tabular}
+  \caption{Registros del circuito de división para $12/5$ (16 qubits en total).}
+  \label{tab:registros_division}
+\end{table}
+
+Son \textbf{16 qubits} en total.
+
+\textbf{Paso $i$} ($i=3,2,1,0$). La ventana es
+$W=(s,R_{\min(i+m,\,n+m-2)},\dots,R_i)$: contiene el resto parcial desplazado más
+el bit $x_i$ del dividendo, con $s$ como bit más significativo.
+\begin{enumerate}
+  \item \textbf{Resta} $W\leftarrow W-D$: QFT de la ventana, fases
+        $P\!\left(-2\pi\,2^{j+k}/2^{|W|}\right)$ sobre $W_k$ controladas por $D_j$,
+        y QFT inversa (función \texttt{suma\_fourier} con \texttt{signo=-1}). Como
+        la diferencia cabe en complemento a dos, $s=1$ si y solo si el resultado
+        es negativo.
+  \item \textbf{Copia del signo:} $Q_i\leftarrow s$ (CNOT).
+  \item \textbf{Restauración:} si $Q_i=1$ (resta negativa), se vuelve a sumar $D$.
+        Las fases quedan doblemente controladas por $Q_i$ y $D_j$
+        (\texttt{mcp}). En los dos casos la ventana queda no negativa y $s$ vuelve
+        a 0, así que el mismo qubit de signo sirve para todos los pasos.
+  \item \textbf{Bit del cociente:} $Q_i\leftarrow\lnot Q_i$ (X). Vale 1 si el
+        divisor cabía en la ventana.
+\end{enumerate}
+
+La Figura~\ref{fig:division_circuito} muestra el circuito completo, con los cuatro
+pasos uno tras otro.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{imagenes/bloque3/e3_4_division_circuito.png}
+  \caption{Circuito de la división entera $12/5$ con QFT (16 qubits).}
+  \label{fig:division_circuito}
+\end{figure}
+
+Al terminar, $Q=\lfloor x/d\rfloor$ y el resto $x \bmod d$ queda en $R$; el divisor
+no cambia y $s=0$. Se usan fases controladas (\texttt{cp}, \texttt{mcp}) y no
+rotaciones $R_Z$ controladas, para no introducir fases relativas en los registros
+de control.
+
+Como muestra la Figura~\ref{fig:division_histograma}, el registro cociente mide
+\textbf{0010 = 2} en todos los disparos, y el resto es 2, ya que $12=2\cdot5+2$.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.6\linewidth]{imagenes/bloque3/e3_4_division_histograma_resultado.png}
+  \caption{Histograma del registro cociente $Q$ tras la división $12/5$.}
+  \label{fig:division_histograma}
+
+\end{figure}

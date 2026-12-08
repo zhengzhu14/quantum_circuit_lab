@@ -1,0 +1,58 @@
+\section{Bloque 2. Multiplicación con QFT}\label{sec:bloque_2}
+\subsection{Ejercicio 2.1. Multiplicación $2 \times 3 = 6$}
+Se conservan los dos factores en registros $a$ y $b$ y se acumula su producto
+en un tercer registro $r$ inicialmente en cero:
+$$|a\rangle|b\rangle|0\rangle_r\longmapsto|a\rangle|b\rangle|ab\rangle_r.$$
+Con $n_a=n_b=2$, cada factor está entre 0 y 3. El resultado utiliza
+$n_r=n_a+n_b=4$ qubits y puede representar cualquier producto de esos factores,
+hasta $3\times3=9$. Son \textbf{8 qubits en total}, sin ancillas adicionales.
+
+La QFT se aplica únicamente a $r$. Cada pareja de bits $a_i,b_j$ aporta
+$a_i b_j2^{i+j}$ al resultado. En el qubit $r_k$, esto se implementa con una
+fase de ángulo
+$$\alpha_{ijk}=\frac{2\pi\,2^{i+j+k}}{2^{n_r}},$$
+controlada por $a_i$ y $b_j$. Las fases que son múltiplos de $2\pi$ se omiten.
+Se utiliza \textbf{fase controlada}, no una rotación RZ controlada, para conservar
+la coherencia de los registros de entrada. La Figura~\ref{fig:mult_circuito}
+muestra el circuito completo: la preparación de los factores, la QFT sobre $r$,
+las fases doblemente controladas y la QFT inversa.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{imagenes/bloque2/e2_1_multiplication_circuit.png}
+  \caption{Circuito de multiplicación con QFT para $2\times3$. Los registros $a$
+    y $b$ (2 qubits cada uno) controlan las fases que se acumulan sobre el
+    registro de resultado $r$ (4 qubits).}
+  \label{fig:mult_circuito}
+\end{figure}
+
+Además del producto pedido, $2\times3=6$, se ejecutan $1\times2=2$ y $3\times3=9$.
+El último es el mayor producto posible con factores de 2 bits y comprueba que
+los 4 qubits de $r$ son suficientes. La Figura~\ref{fig:mult_histogramas} muestra
+los histogramas del registro $r$. En los tres casos se obtiene un único resultado
+en todos los disparos: $r=0010$ (2), $0110$ (6) y $1001$ (9). La probabilidad
+exacta calculada con el vector de estado es 1, y los registros $a$ y $b$ se
+conservan.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{minipage}{0.32\linewidth}\centering
+    \includegraphics[width=\linewidth]{imagenes/bloque2/e2_1_histogram_1times2.png}\\
+    \small (a) $1\times2=2$
+  \end{minipage}\hfill
+  \begin{minipage}{0.32\linewidth}\centering
+    \includegraphics[width=\linewidth]{imagenes/bloque2/e2_1_histogram_2times3.png}\\
+    \small (b) $2\times3=6$
+  \end{minipage}\hfill
+  \begin{minipage}{0.32\linewidth}\centering
+    \includegraphics[width=\linewidth]{imagenes/bloque2/e2_1_histogram_3times3.png}\\
+    \small (c) $3\times3=9$
+  \end{minipage}
+  \caption{Histogramas del registro de resultado $r$ ($r_3r_2r_1r_0$) con 4096
+    disparos para los productos $1\times2$, $2\times3$ y $3\times3$.}
+  \label{fig:mult_histogramas}
+\end{figure}
+
+El resultado es determinista porque cada fase suma un múltiplo exacto de
+$2\pi/2^{n_r}$: tras las fases, $r$ queda exactamente en el estado de Fourier
+$|\widetilde{ab}\rangle$, y la QFT inversa lo devuelve al entero $|ab\rangle$.

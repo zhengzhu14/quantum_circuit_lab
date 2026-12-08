@@ -1,0 +1,21 @@
+\section{Objetivos}\label{sec:objetivos}
+
+En esta práctica se estudia la \textbf{transformada cuántica de Fourier} (QFT), versión cuántica de la
+transformada discreta de Fourier aplicada a las amplitudes de un estado, y su uso en algoritmos cuánticos
+como la estimación cuántica de fase (QPE) y el algoritmo de factorización de Shor. Los circuitos se
+implementan con Qiskit y PennyLane, y se simulan para comparar los resultados experimentales con las
+predicciones teóricas.
+
+Los objetivos concretos son:
+\begin{itemize}
+    \item Interpretar la QFT como un cambio entre la base computacional y la \textbf{base de Fourier}.
+    \item Programar la QFT de $n$ qubits con puertas H, fases controladas y SWAP, y verificarla frente a la
+    implementación de la librería.
+    \item Construir \textbf{circuitos aritméticos} (suma, resta, multiplicación y división entera) que operan
+    en la base de Fourier.
+    \item Identificar el papel de la \textbf{QPE} y de la \textbf{QFT inversa} en el \textbf{algoritmo de Shor}.
+    \item Comparar las implementaciones en \textbf{Qiskit} y en \textbf{PennyLane}.
+    \item Evaluar el \textbf{efecto del ruido} mediante simuladores con modelos de ruido de ordenadores
+    cuánticos reales de IBM.
+    \item Contrastar en cada caso los resultados simulados con los teóricos.
+\end{itemize}
